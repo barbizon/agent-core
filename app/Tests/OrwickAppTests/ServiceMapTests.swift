@@ -45,7 +45,10 @@ final class ServiceMapTests: XCTestCase {
             let done: XCTestExpectation
             init(_ done: XCTestExpectation) { self.done = done }
             func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
-                if height == nil { height = message.body as? Double ?? (message.body as? Int).map(Double.init); done.fulfill() }
+                if height == nil {
+                    height = ((message.body as? [String: Any])?["height"] as? NSNumber)?.doubleValue ?? 0
+                    done.fulfill()
+                }
             }
         }
         let done = expectation(description: "drawn")
