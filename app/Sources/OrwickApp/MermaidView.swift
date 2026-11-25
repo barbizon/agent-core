@@ -94,6 +94,15 @@ struct MermaidView: View {
     }
 }
 
+/// The picture is as tall as its diagram, so it never scrolls by itself. A web view keeps
+/// scroll events to itself all the same; this one hands them to the doc or map around it,
+/// so a diagram that fills the window doesn't stop you from scrolling past it.
+private final class DiagramPicture: WKWebView {
+    override func scrollWheel(with event: NSEvent) {
+        nextResponder?.scrollWheel(with: event)
+    }
+}
+
 private struct DiagramWebView: NSViewRepresentable {
     let html: String
     @Binding var height: CGFloat
@@ -104,7 +113,7 @@ private struct DiagramWebView: NSViewRepresentable {
         let config = WKWebViewConfiguration()
         config.userContentController.add(context.coordinator, name: "size")
         config.websiteDataStore = .nonPersistent()
-        let view = WKWebView(frame: .zero, configuration: config)
+        let view = DiagramPicture(frame: .zero, configuration: config)
         view.setValue(false, forKey: "drawsBackground")   // the doc's background shows through
         view.navigationDelegate = context.coordinator
         return view
@@ -128,7 +137,7 @@ private struct DiagramWebView: NSViewRepresentable {
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let value = message.body as? Double ?? (message.body as? Int).map(Double.init), value > 0 else { return }
-            let next = CGFloat(min(value + 4, 4000))
+            let next = CGFloat(min(value + 4, 12000))
             if abs(next - height.wrappedValue) > 1 { height.wrappedValue = next }
         }
 
