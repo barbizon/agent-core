@@ -54,7 +54,11 @@ a meaningful operation, every error path, each external call (DB, HTTP, cache).
 **Clean code** — C1 Comments say why, not what; no history, no restated
 signature. C2 A doc comment sits on what it documents. C3 Tests exercise
 business logic, not setters, logging, config, constants. C4 A test can fail (no
-`len(x) == len(x)`, no call-happened-only asserts).
+`len(x) == len(x)`, no call-happened-only asserts). C5 One name per concept:
+the same value isn't called three things across files, comments and logs. C6 A
+name says what the thing holds or does: a function starts with a verb, a map
+names its key (`levelByPlayerID`); no bare `get`, `send`, `levels`. C7 Test
+names use the type and method names that exist now (`TestType_Method_Case`).
 **Correctness** — R1 Idempotency where retries/duplicate events happen (key,
 dedup, upsert, unique constraint). R2 No swallowed errors (`_ =` on a failing
 call, log-and-continue). R3 Concurrency: shared state guarded, no loop var
@@ -67,12 +71,20 @@ no query or remote call inside a loop that one batch call could replace.
 duplicated logic. D6 Dependencies are interfaces, injected through the
 constructor. D7 Layers handler → service → storage only: no SQL or transactions
 in a handler, no HTTP types below it, no business rules in storage; services
-keep no state.
+keep no state. D8 No hidden inputs: no request or context field marked
+`json:"-"` that a handler "fills later"; pass the value as a parameter. D9 One
+idea travels one way: the same switch isn't a struct field in one flow and an
+argument in another, or two flag names; no literal `true` / `false` argument
+that picks behaviour.
 **Style** — Y1 Standard library constants over literals (`time.RFC3339`,
 `http.MethodGet`). Y2 Constants for repeated strings/numbers (statuses, types,
 keys).
 **API** — A1 Responses and errors follow the service's existing shape, no
 ad-hoc ones. A2 Dates and numbers in the format the API already uses.
+**Pull request** (when there is one) — G1 The description matches the code: it
+lists what the branch really contains (routes, fields, scripts, migrations) and
+the rollout order when several services or a manual step are involved. Always
+Info; never a deduction in the score.
 
 **Doc `review-findings`:**
 1. Header line: `**Repo:** … · **PR:** #N (its link) or none · **Commit:** short hash (+ uncommitted) · **Base:** branch · **Checked:** date`.
