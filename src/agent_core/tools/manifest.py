@@ -58,6 +58,8 @@ TOOL_FUNCTIONS: dict[str, RiskLevel] = {
     "agent_core.tools.service_map:read_service_map": RiskLevel.READ,
     "agent_core.tools.service_map:write_service_map": RiskLevel.WRITE,
     "agent_core.tools.pull_request:read_pull_request": RiskLevel.READ,
+    # Runs gosec outside the command sandbox (it reads the code, runs none of it): asks every time.
+    "agent_core.tools.security_scan:security_scan": RiskLevel.DANGEROUS,
     # Review analytics keeps its own store (~/.orwick/analytics): suggestions you switch on in the app.
     "agent_core.tools.analytics:collect_review_comments": RiskLevel.READ,
     "agent_core.tools.analytics:read_review_comments": RiskLevel.READ,
@@ -73,6 +75,7 @@ PREVIEW_FUNCTIONS = {
     "agent_core.tools.knowledge:preview_session_doc",
     "agent_core.tools.knowledge:preview_session_docs",
     "agent_core.tools.service_map:preview_service_map",
+    "agent_core.tools.security_scan:preview_security_scan",
 }
 RISK_ORDER = {RiskLevel.READ: 0, RiskLevel.WRITE: 1, RiskLevel.DANGEROUS: 2}
 REQUIRED_KEYS = {"name", "description", "risk_level", "parameters", "run"}

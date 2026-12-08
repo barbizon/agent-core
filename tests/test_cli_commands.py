@@ -403,7 +403,7 @@ def test_status_json_lists_switched_off_tools(run_cli, tmp_path, with_tools):
     [folder] = session_folders(tmp_path)
     tools = {t["name"]: t["enabled"] for t in read(folder / "status.json")["tools"]}
     assert tools["run_command"] is False and tools["grep"] is False and tools["read_file"] is True
-    assert len(tools) == 18
+    assert len(tools) == 19
 
 
 
@@ -456,7 +456,7 @@ def test_a_broken_session_tools_file_is_ignored_with_a_note(run_cli, tmp_path, w
     [folder] = session_folders(tmp_path)
     (folder / "tools.json").write_text("[1, 2]")
     out = run_cli(["/tools", "/exit"], "--resume", folder.name)
-    assert "[tools]" in out and "ignoring it" in out and "Tools (18)" in out
+    assert "[tools]" in out and "ignoring it" in out and "Tools (19)" in out
 
 
 
@@ -464,7 +464,7 @@ def test_list_tools_prints_json_and_starts_no_session(tmp_path, monkeypatch, cap
     monkeypatch.chdir(tmp_path)
     assert cli.main(["--list-tools"]) == 0
     data = json.loads(capsys.readouterr().out)
-    assert data["format"] == 1 and len(data["tools"]) == 18
+    assert data["format"] == 1 and len(data["tools"]) == 19
     assert {t["origin"] for t in data["tools"]} == {"built-in"}
     claude = {t["name"]: (t["risk"], t["default"]) for t in data["own_tools"]["claude"]}
     assert claude["WebSearch"] == ("safe", True) and claude["Bash"] == ("dangerous", False)
@@ -525,7 +525,7 @@ def test_mcp_tools_are_off_until_switched_on(run_cli, tmp_path, monkeypatch):
     config = {"mcpServers": {"fake": {"command": sys.executable, "args": [server]}}}
     out = run_cli(["/tools on mcp__fake__get_thing", "/tools", "/exit"], config=config)
     assert "mcp__fake__get_thing is on for this session" in out
-    assert "Tools (19)" in out
+    assert "Tools (20)" in out
 
 
 
@@ -598,11 +598,11 @@ def test_skills_index_reaches_the_ai_and_a_doc_is_written_after_approval(run_cli
     assert asked and "APPROVAL REQUIRED" in out and "+# PROJ-1 — Test" in out   # you saw the change first
     assert "## Skills" in seen["system"] and "feature-docs:" in seen["system"]
     assert "use_skill" in seen["tools"] and "write_session_doc" in seen["tools"]
-    assert "🎓 Skills (4 on)" in out
+    assert "🎓 Skills (5 on)" in out
     [folder] = session_folders(tmp_path)
     assert (folder / "docs" / "feature-docs.md").read_text() == "# PROJ-1 — Test\n"
     assert read(folder / "status.json")["docs"] == ["feature-docs"]
-    assert read(folder / "status.json")["skills"] == ["code-check", "feature-docs", "review-analytics", "service-map"]
+    assert read(folder / "status.json")["skills"] == ["code-check", "feature-docs", "review-analytics", "security-check", "service-map"]
 
 
 def test_with_every_skill_off_use_skill_isnt_offered(run_cli, monkeypatch):
@@ -615,7 +615,7 @@ def test_with_every_skill_off_use_skill_isnt_offered(run_cli, monkeypatch):
 
     monkeypatch.setattr(cli, "build_model", lambda settings, tracer, usage=None: Records())
     run_cli(["hi", "/exit"], config={"skills": {"feature-docs": False, "code-check": False, "service-map": False,
-                                             "review-analytics": False}})
+                                             "review-analytics": False, "security-check": False}})
     system, tools = offered[0]
     assert "use_skill" not in tools and "## Skills" not in system
 
@@ -654,11 +654,13 @@ def test_do_runs_a_skill_action_asking_for_its_inputs(run_cli, tmp_path, monkeyp
     assert status["state"] == "waiting"
     commands = [a["command"] for a in status["actions"]]
     assert commands == ["/do code-check review-code", "/do code-check grade-code",
-                        "/do feature-docs read-ticket", "/do feature-docs update-docs", "/do service-map map"]
+                        "/do feature-docs read-ticket", "/do feature-docs update-docs", "/do security-check run",
+                        "/do service-map map"]
     assert status["actions"][2]["inputs"] == ["Ticket ID (e.g. PROJ-16765)"]
     assert all(a["hint"] for a in status["actions"])        # every button explains itself
     assert [(g["skill"], g["title"]) for g in status["action_groups"]] == [
-        ("code-check", "Code review checklist"), ("feature-docs", "Feature docs"), ("service-map", "Service map")]
+        ("code-check", "Code review checklist"), ("feature-docs", "Feature docs"),
+        ("security-check", "Security check"), ("service-map", "Service map")]
     assert all(g["hint"] for g in status["action_groups"])
 
 
@@ -949,7 +951,7 @@ def test_buttons_of_every_skill_are_reported_and_a_skill_ticked_in_the_app_works
     run_cli(["hi", "/skills off code-check", "/exit"])
     [folder] = session_folders(tmp_path)
     actions = read(folder / "status.json")["actions"]
-    assert {(a["skill"], a["on"]) for a in actions} == {("code-check", False), ("feature-docs", True), ("service-map", True)}
+    assert {(a["skill"], a["on"]) for a in actions} == {("code-check", False), ("feature-docs", True), ("security-check", True), ("service-map", True)}
     (folder / "skills.json").write_text('{"code-check": true}')      # ticked again in the app
     out = run_cli(["/do code-check review-code", "", "/exit"], "--resume", folder.name)     # Enter = yes
     assert "▶ Review code: Review this session's pull request with" in out

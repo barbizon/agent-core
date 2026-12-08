@@ -1,0 +1,111 @@
+# Semgrep rules for what gosec does not see in Go web services (Fiber and net/http).
+# Local rules only: nothing is fetched from the Semgrep registry.
+rules:
+  - id: request-data-echoed-in-response
+    languages: [go]
+    severity: ERROR
+    message: Request data is written into a non-JSON response (reflected XSS when the browser treats it as HTML).
+    mode: taint
+    pattern-sources:
+      - patterns:
+          - pattern-either:
+              - pattern: '($C : *fiber.Ctx).Query(...)'
+              - pattern: '($C : *fiber.Ctx).Queries(...)'
+              - pattern: '($C : *fiber.Ctx).Params(...)'
+              - pattern: '($C : *fiber.Ctx).Body()'
+              - pattern: '($C : *fiber.Ctx).BodyRaw()'
+              - pattern: '($C : *fiber.Ctx).FormValue(...)'
+              - pattern: '($C : *fiber.Ctx).Get(...)'
+              - pattern: '($C : *fiber.Ctx).Cookies(...)'
+              - pattern: '($C : *fiber.Ctx).OriginalURL()'
+              - pattern: '($R : *http.Request).URL.Query()'
+              - pattern: '($R : *http.Request).FormValue(...)'
+              - pattern: '($R : *http.Request).Header.Get(...)'
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: '($C : *fiber.Ctx).SendString($X)'
+              - pattern: '($C : *fiber.Ctx).Send($X)'
+              - pattern: '($C : *fiber.Ctx).WriteString($X)'
+              - pattern: '($C : *fiber.Ctx).Write($X)'
+              - pattern: '$CHAIN.SendString($X)'
+              - pattern: '$CHAIN.Send($X)'
+              - pattern: 'fmt.Fprintf(($W : http.ResponseWriter), ...)'
+              - pattern: 'fmt.Fprint(($W : http.ResponseWriter), ...)'
+              - pattern: '($W : http.ResponseWriter).Write($X)'
+              - pattern: 'io.WriteString(($W : http.ResponseWriter), $X)'
+          - focus-metavariable: $X
+    pattern-sanitizers:
+      - pattern: 'html.EscapeString(...)'
+      - pattern: 'template.HTMLEscapeString(...)'
+      - pattern: 'strconv.Atoi(...)'
+      - pattern: 'strconv.ParseInt(...)'
+
+  - id: raw-bytes-sent-as-text
+    languages: [go]
+    severity: WARNING
+    message: A byte slice is sent back as a text response. Check whether it is the request body or other caller-controlled data, and the content type it is sent with.
+    pattern-either:
+      - pattern: '$C.SendString(string($B))'
+      - pattern: '$CHAIN.SendString(string($B))'
+
+  - id: html-response
+    languages: [go]
+    severity: INFO
+    message: This handler answers with HTML. Every value placed in it must be escaped.
+    pattern-either:
+      - pattern: '$C.Type("html", ...)'
+      - pattern: '$C.Set("Content-Type", "=~/(?i)text\/html/")'
+      - pattern: '$W.Header().Set("Content-Type", "=~/(?i)text\/html/")'
+
+  - id: request-data-in-redirect
+    languages: [go]
+    severity: ERROR
+    message: Request data decides where the response redirects (open redirect).
+    mode: taint
+    pattern-sources:
+      - pattern: '($C : *fiber.Ctx).Query(...)'
+      - pattern: '($C : *fiber.Ctx).Params(...)'
+      - pattern: '($C : *fiber.Ctx).FormValue(...)'
+      - pattern: '($C : *fiber.Ctx).Get(...)'
+      - pattern: '($R : *http.Request).URL.Query()'
+      - pattern: '($R : *http.Request).FormValue(...)'
+    pattern-sinks:
+      - pattern: '($C : *fiber.Ctx).Redirect(...)'
+      - pattern: 'http.Redirect(...)'
+
+  - id: homemade-html-sanitizer
+    languages: [go]
+    severity: WARNING
+    message: HTML is stripped with a regular expression. Tag-stripping regexes are bypassed by unclosed or nested tags; check where the cleaned text is shown.
+    patterns:
+      - pattern-either:
+          - pattern: 'regexp.MustCompile($RE)'
+          - pattern: 'regexp.Compile($RE)'
+      - metavariable-regex:
+          metavariable: $RE
+          regex: .*<\s*\[\^>\].*
+
+  - id: test-hook-in-request-path
+    languages: [go]
+    severity: WARNING
+    message: Behaviour changes on a test marker (a name prefix, a query parameter or a header). Check whether a real caller can send it in production.
+    pattern-either:
+      - patterns:
+          - pattern: 'strings.HasPrefix($X, "$P")'
+          - metavariable-regex:
+              metavariable: $P
+              regex: (?i)^(test|qqtst|qa_|dummy|fake|debug).*
+      - patterns:
+          - pattern-either:
+              - pattern: '$C.Query("$K", ...)'
+              - pattern: '$C.Get("$K", ...)'
+              - pattern: '$C.FormValue("$K", ...)'
+          - metavariable-regex:
+              metavariable: $K
+              regex: (?i)^(is[_-]?test|test[_-]?mode|test|debug|bypass.*|skip[_-].*|x-test.*|x-debug.*)$
+    paths:
+      exclude:
+        - "*_test.go"
+        - "**/tests/**"
+        - "**/testdata/**"

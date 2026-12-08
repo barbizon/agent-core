@@ -28,7 +28,7 @@ def test_default_registry_has_the_file_tools():
     assert [t.name for t in registry.list_tools()] == [
         "collect_review_comments", "edit_file", "grep", "list_folder", "read_file", "read_pull_request",
         "read_review_comments", "read_service_map", "read_session_doc", "run_command",
-        "run_subagent", "save_analytics_report", "save_review_patterns", "use_skill", "write_file", "write_service_map", "write_session_doc", "write_session_docs"]
+        "run_subagent", "save_analytics_report", "save_review_patterns", "security_scan", "use_skill", "write_file", "write_service_map", "write_session_doc", "write_session_docs"]
     assert registry.get("list_folder").risk_level == RiskLevel.READ
     assert registry.get("read_file").risk_level == RiskLevel.READ
     assert registry.get("write_file").risk_level == RiskLevel.WRITE

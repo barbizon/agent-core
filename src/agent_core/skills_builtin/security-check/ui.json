@@ -1,0 +1,21 @@
+{
+  "title": "Security check",
+  "hint": "Scan a Go repo with gosec, govulncheck and Semgrep, then read the code behind every finding to tell real risks from noise. Writes the Security Check tab in plain words: what is wrong, the risk, where, the fix. High issues are proven with a test. Changes nothing in the repo.",
+  "actions": [
+    {
+      "id": "run",
+      "label": "Run security check",
+      "icon": "lock.shield",
+      "inputs": [
+        {
+          "name": "branch",
+          "label": "Only this branch (no = whole repo)?",
+          "yes_no": true
+        }
+      ],
+      "max_steps": 80,
+      "prompt": "Run the security check. Only this branch's changes: {branch} (no means the whole repo). Write the security-check doc.",
+      "hint": "Asks: only this branch's changes, or the whole repo. Runs the scanners (asks you first), reads the code behind every finding and writes the real issues to the Security Check tab. A high issue gets a test that proves it. Changes nothing in the repo."
+    }
+  ]
+}

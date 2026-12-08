@@ -183,6 +183,7 @@ the output isn't a terminal, or when `NO_COLOR` is set.
 | `write_file` | Creates a file, or replaces a whole file | **Yes, every time** |
 | `run_command` | Runs a terminal command (e.g. `pytest -q`) in a sandbox | **Yes, every time** |
 | `read_pull_request` | Reads a Bitbucket pull request: its branches, changed files, or one file's diff (commands have no network). Needs `BITBUCKET_EMAIL` and `BITBUCKET_TOKEN` in the environment or `~/.orwick/.env` | No |
+| `security_scan` | Security scan of a Go repo, the whole repo or only the lines this branch changed, with three scanners: [gosec](https://github.com/securego/gosec) (weak code), [govulncheck](https://go.dev/doc/security/vuln/) (vulnerable Go version and libraries the code really calls) and [Semgrep](https://semgrep.dev) with Orwick's own rules (request data in responses and redirects, test hooks, regex HTML sanitizers). Runs outside the command sandbox, with network for govulncheck. The scanners read and type-check the code, run none of it and change no file (a scan that changed go.mod or a tracked file is refused). Install once: `go install github.com/securego/gosec/v2/cmd/gosec@latest` and `uv tool install semgrep`; a scanner that is missing is reported as not run | **Yes, every time** |
 | `save_analytics_report` | Keeps an analytics' latest report in Orwick's own store, for the app | No |
 | `collect_review_comments`, `read_review_comments`, `save_review_patterns` | Review analytics: read pull request review comments into Orwick's own store and group them into common issues (suggestions you switch on in the app) | No |
 | `run_subagent` | Hands a side task to a helper agent with a fresh conversation and read-only tools (more with `allow_changes`, each still asking you); only its report comes back, so its reads don't fill your conversation | No (its own writes and commands ask) |
@@ -385,6 +386,19 @@ and loads a skill's instructions with the read-only `use_skill` tool only when a
   **Grade** tab: 100 minus deductions, the hard caps (build/test fails 40, Critical 49,
   Missing 69), grade A–D and what must be fixed before the PR. It reports only; it never edits
   code. git works in any repo inside the workspace whose `.git/config` holds no credentials.
+- Built in: **`security-check`**: a security check of a Go repo. **Run security check**
+  (`/do security-check run`) asks **Only this branch (no = whole repo)?** Yes (Enter): findings on
+  the lines this branch changed, plus uncommitted work. No: the whole repo. It runs three scanners
+  (`security_scan`, one approval): gosec for weak code, govulncheck for vulnerable Go versions and
+  libraries, Semgrep with Orwick's rules for XSS, open redirects, test hooks and regex sanitizers.
+  Then it reads the code behind **every** finding to tell real risks from noise: where the flagged
+  value comes from and where it goes. Findings with one cause become one issue. It writes the
+  **Security Check** tab in plain words: per real issue what is wrong, the risk, where, the fix and
+  the test; what needs a check outside the repo; and one short table of what is not a risk, with
+  where each value comes from. Weaknesses it meets while reading that no scanner has a rule for are
+  reported too. A real issue of high severity is **proven with a test**, run through a Go overlay
+  from the command's temp folder; the tab shows the failing assertion and the test's text.
+  **Nothing in the repo is created or changed**: not code, not `go.mod`, not a test file.
 - **Actions:** a skill can offer buttons in an optional `ui.json` next to `SKILL.md` (label, icon,
   inputs to ask for, the prompt to send, and a `hint`: the button's tooltip in the app), plus a
   group `title` and `hint` at the top: the app shows each skill's buttons together under that title). `feature-docs` offers **Read ticket** (asks for the ticket

@@ -36,7 +36,7 @@ def make_tool(tools_dir: Path, manifest, folder="echo") -> Path:
 
 def test_the_repo_tools_load():
     tools = {t.name: t for t in load_tools(REPO_TOOLS, (TOOL_MODULE_PREFIX,))}
-    assert sorted(tools) == ["collect_review_comments", "edit_file", "grep", "list_folder", "read_file", "read_pull_request", "read_review_comments", "read_service_map", "read_session_doc", "run_command", "run_subagent", "save_analytics_report", "save_review_patterns", "use_skill", "write_file", "write_service_map", "write_session_doc", "write_session_docs"]
+    assert sorted(tools) == ["collect_review_comments", "edit_file", "grep", "list_folder", "read_file", "read_pull_request", "read_review_comments", "read_service_map", "read_session_doc", "run_command", "run_subagent", "save_analytics_report", "save_review_patterns", "security_scan", "use_skill", "write_file", "write_service_map", "write_session_doc", "write_session_docs"]
     assert tools["edit_file"].preview is not None and tools["write_file"].preview is not None
     assert tools["write_file"].risk_level == RiskLevel.WRITE
     assert tools["run_command"].risk_level == RiskLevel.DANGEROUS

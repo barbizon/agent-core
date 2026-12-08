@@ -41,9 +41,10 @@ def test_built_in_then_yours_then_the_folders(tmp_path):
 def test_a_projects_skills_are_off_unless_switched_on(tmp_path):
     skill(tmp_path / "folder", "deploy")
     found = skills.discover(tmp_path / "folder", None).skills
-    assert [s.name for s in skills.switched_on(found, {})] == ["code-check", "feature-docs", "review-analytics", "service-map"]
+    assert [s.name for s in skills.switched_on(found, {})] == ["code-check", "feature-docs", "review-analytics", "security-check", "service-map"]
     assert {s.name for s in skills.switched_on(found, {"deploy": True, "feature-docs": False, "service-map": False,
-                                                       "code-check": False, "review-analytics": False})} == {"deploy"}
+                                                       "code-check": False, "review-analytics": False,
+                                                       "security-check": False})} == {"deploy"}
 
 
 def test_the_index_stays_small(tmp_path):
@@ -202,7 +203,7 @@ def test_claude_skills_use_yaml_block_descriptions_and_their_folder_name(tmp_pat
     assert claude["task-management"].description == "Personal task tracking. Use it for tasks."
     assert claude["twg"].description == "Use TWG for Jira."
     on = skills.switched_on(found.skills, {})                  # Claude's are off unless switched on
-    assert {s.name for s in on} == {"code-check", "feature-docs", "review-analytics", "service-map"}
+    assert {s.name for s in on} == {"code-check", "feature-docs", "review-analytics", "security-check", "service-map"}
     assert "twg" in {s.name for s in skills.switched_on(found.skills, {"twg": True})}
     described = {d["name"]: d for d in skills.describe(found.skills, on)}
     assert described["twg"] == {"name": "twg", "origin": skills.CLAUDE, "source": "custom", "title": None,
@@ -251,7 +252,7 @@ def test_claude_skills_without_a_license_are_custom_others_name_their_maker(tmp_
     assert {s.name: s.source for s in found.skills if s.origin == skills.CLAUDE} == {
         "golang-testing": "custom", "docx": "anthropic", "twg": "atlassian", "prompt-master": "open-source"}
     assert {s.name: s.source for s in found.skills if s.origin == skills.BUILTIN} == {
-        "code-check": "", "feature-docs": "", "review-analytics": "", "service-map": ""}
+        "code-check": "", "feature-docs": "", "review-analytics": "", "security-check": "", "service-map": ""}
 
 
 def test_an_input_asked_unless_must_follow_its_yes_no_question(tmp_path):

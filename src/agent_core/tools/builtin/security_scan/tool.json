@@ -1,0 +1,36 @@
+{
+  "name": "security_scan",
+  "description": "Security scan of a Go repo in the workspace with gosec (weak code), govulncheck (vulnerable Go version and libraries the code calls) and Semgrep with Orwick's rules (request data in responses and redirects, test hooks, regex HTML sanitizers). Returns the findings (id, tool, severity, rule, file, line, what). scope \"branch\": only this branch's changed lines plus uncommitted work. scope \"repo\": everything. Runs outside the command sandbox, with network for govulncheck; the scanners read the code, run none of it and change no file. 50 findings per call: read on with start. The user approves every scan.",
+  "risk_level": "dangerous",
+  "mode": "thread",
+  "timeout_seconds": 900,
+  "parameters": {
+    "scope": {
+      "type": "string",
+      "enum": [
+        "branch",
+        "repo"
+      ],
+      "description": "\"branch\" (default): this branch's changes. \"repo\": the whole repo"
+    },
+    "repo": {
+      "type": "string",
+      "description": "The Go repo's folder, relative to the workspace. Default \".\""
+    },
+    "base": {
+      "type": "string",
+      "description": "For scope branch: the branch to compare with, e.g. origin/main. Default: origin/develop, else origin/main"
+    },
+    "start": {
+      "type": "integer",
+      "description": "Read on from this finding id of the last scan, without scanning again. Default 1 (scan)"
+    }
+  },
+  "required": [],
+  "run": {
+    "python": "agent_core.tools.security_scan:security_scan"
+  },
+  "preview": {
+    "python": "agent_core.tools.security_scan:preview_security_scan"
+  }
+}

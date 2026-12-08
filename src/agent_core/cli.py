@@ -507,6 +507,8 @@ def describe_call(name: str, arguments: Any) -> str:
         "save_review_patterns": lambda: f"Group {len(args.get('groups') or {})} review comments",
         "read_pull_request": lambda: ((f"Read {arg('file')} in " if arg("file") else "Read ")
                                       + f"pull request {arg('pr') or arg('branch')}"),
+        "security_scan": lambda: (f"Read on from finding {arg('start')} of the security scan" if arg("start") not in ("", "1")
+                                  else "Security scan: " + ("the whole repo" if arg("scope") == "repo" else "this branch's changes")),
         "jira_get_issue": lambda: f"Read Jira issue {arg('issue_key')}",
         "jira_search": lambda: f"Search Jira: {arg('jql')}",
     }

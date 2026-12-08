@@ -25,7 +25,7 @@ def test_every_folder_has_the_built_in_tools(tmp_path):
         "use_skill", "read_session_doc", "write_session_doc", "write_session_docs", "run_subagent",
         "read_service_map", "write_service_map", "read_pull_request",
         "collect_review_comments", "read_review_comments", "save_review_patterns",
-        "save_analytics_report"}
+        "save_analytics_report", "security_scan"}
     assert set(loaded.origins.values()) == {BUILTIN} and not loaded.notes
 
 
@@ -34,7 +34,7 @@ def test_your_tools_and_the_folders_tools_are_added(tmp_path):
     manifest(tmp_path / "folder", "look")
     loaded = load_all_tools(tmp_path / "folder", tmp_path / "yours")
     assert loaded.origins["peek"] == YOURS and loaded.origins["look"] == FOLDER
-    assert len(loaded.registry) == 20
+    assert len(loaded.registry) == 21
 
 
 def test_a_built_in_tool_cant_be_replaced(tmp_path):
