@@ -111,3 +111,10 @@ def no_claude_skills(tmp_path, monkeypatch):
     monkeypatch.setattr(skills, "CLAUDE_SKILLS_DIR", tmp_path / "no-claude-skills")
     monkeypatch.setattr(skills, "USER_SKILLS_DIR", tmp_path / "no-skills-of-yours")
     monkeypatch.setenv(analytics.ANALYTICS_DIR_ENV, str(tmp_path / "no-analytics-of-yours"))
+
+
+@pytest.fixture(autouse=True)
+def go_build_caches_in_tmp(tmp_path, monkeypatch):
+    """Commands keep a Go build cache per workspace; tests keep theirs out of ~/Library/Caches."""
+    from agent_core.tools import commands
+    monkeypatch.setattr(commands, "GO_CACHES_DIR", tmp_path / "go-build-caches")

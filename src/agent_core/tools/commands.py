@@ -9,7 +9,9 @@ Layers, in order:
 3. **Clean environment:** the command starts with an empty environment plus
    a few harmless variables, so API keys and tokens in Orwick's own
    environment can't be printed. ``HOME`` and ``TMPDIR`` point to a fresh temp
-   folder that is deleted afterwards.
+   folder that is deleted afterwards. Go keeps two things across commands:
+   the module cache it reads (``~/go/pkg/mod``, read-only) and a build cache
+   of its own per workspace, so the second ``go test`` takes seconds.
 4. **Limits:** no input (stdin is empty), a timeout that kills the command and
    everything it started, and only the start and end of long output are kept.
 
@@ -17,6 +19,7 @@ If no sandbox can be applied, the tool refuses to run anything.
 """
 
 import functools
+import hashlib
 import json
 import os
 import re
@@ -46,6 +49,10 @@ KILL_GRACE_SECONDS = 1.0
 
 # Variables copied from Orwick's environment. Everything else is left out.
 PASSED_ENV = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "USER", "LOGNAME", "SHELL")
+# Go build caches, one per workspace, kept between commands (outside ~/.orwick, which
+# commands may never touch). Go trims entries it hasn't used for a few days itself.
+GO_CACHES_DIR = Path.home() / "Library" / "Caches" / "orwick" / "go-build"
+GO_MODULE_CACHE = Path.home() / "go" / "pkg" / "mod"    # readable in the sandbox (sandbox.HOME_TOOLCHAIN_DIRS)
 
 
 def run_command(command: str, cwd: str = ".", timeout_seconds: int = DEFAULT_TIMEOUT_SECONDS) -> dict[str, Any]:
@@ -53,13 +60,15 @@ def run_command(command: str, cwd: str = ".", timeout_seconds: int = DEFAULT_TIM
     folder, timeout = _check(command, cwd, timeout_seconds)
     workspace = files.workspace_root()
     temp_dir = Path(tempfile.mkdtemp(prefix="orwick-cmd-")).resolve()
+    go_cache = _go_cache(workspace)
     try:
         profile = sandbox.build_profile(
             workspace, temp_dir, files.protected_paths(),
             readable_exceptions=_clean_git_configs(workspace, folder),
             readable_dirs=[*_skill_roots(), *files.related_roots()],   # related projects: read only
+            writable_dirs=[go_cache] if go_cache else [],
         )
-        return _execute(command, folder, timeout, temp_dir, profile)
+        return _execute(command, folder, timeout, temp_dir, profile, go_cache)
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
@@ -83,7 +92,7 @@ def preview_command(command: str, cwd: str = ".", timeout_seconds: int = DEFAULT
     lines += [
         f"Folder:   {files._relative(folder)}",
         f"Timeout:  {timeout}s",
-        "Sandbox:  writes only inside the workspace · no network",
+        "Sandbox:  writes only inside the workspace (and its Go build cache) · no network",
         "          can't read your home folder, secret files or .orwick",
         "          can't change .git/hooks, .vscode, .github/workflows, .envrc",
     ]
@@ -156,7 +165,16 @@ def _sandbox_error() -> str | None:
     return None
 
 
-def _environment(temp_dir: Path) -> dict[str, str]:
+def _go_cache(workspace: Path) -> Path | None:
+    """This workspace's Go build cache (made on first use); None when Go isn't installed."""
+    if not shutil.which("go"):
+        return None
+    folder = GO_CACHES_DIR / hashlib.sha256(str(workspace).encode()).hexdigest()[:16]
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder.resolve()
+
+
+def _environment(temp_dir: Path, go_cache: Path | None = None) -> dict[str, str]:
     """A minimal environment: no keys or tokens from Orwick's own environment."""
     env = {name: os.environ[name] for name in PASSED_ENV if name in os.environ}
     env.setdefault("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
@@ -171,9 +189,13 @@ def _environment(temp_dir: Path) -> dict[str, str]:
         "TERM": "dumb",
         "NO_COLOR": "1",
         "GIT_TERMINAL_PROMPT": "0",
-        "GOCACHE": str(temp_dir / "go-cache"),
+        "GOCACHE": str(go_cache or temp_dir / "go-cache"),
         "PIP_NO_INPUT": "1",
     })
+    if GO_MODULE_CACHE.is_dir():
+        # HOME is a temp folder, so Go would look for modules there and find none. There is
+        # no network to fetch one, so say so at once instead of waiting for a timeout.
+        env.update({"GOMODCACHE": str(GO_MODULE_CACHE), "GOPROXY": "off"})
     return env
 
 
@@ -211,13 +233,14 @@ def stop_all() -> int:
     return len(running)
 
 
-def _execute(command: str, folder: Path, timeout: int, temp_dir: Path, profile: str) -> dict[str, Any]:
+def _execute(command: str, folder: Path, timeout: int, temp_dir: Path, profile: str,
+             go_cache: Path | None = None) -> dict[str, Any]:
     started = time.monotonic()
     try:
         process = subprocess.Popen(
             sandbox.command_line(profile, command),
             cwd=folder,
-            env=_environment(temp_dir),
+            env=_environment(temp_dir, go_cache),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,

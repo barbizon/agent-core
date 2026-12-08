@@ -13,7 +13,10 @@ test command needs:
   folders in your home (Python/Go/Rust/Node installs), and the folders of the
   skills that are on (so a skill's scripts run; never writable). The rest of your home
   folder, other users, external disks and other temp folders are unreadable.
-* **Write:** only the workspace and the command's own temp folder.
+* **Write:** only the workspace, the command's own temp folder, and this
+  workspace's own Go build cache (kept between commands so ``go test`` doesn't
+  recompile everything each time; one cache per workspace, so one project's
+  builds never feed another's).
 * **Never, even inside the workspace:** read secret files (``.env``, keys,
   ``.ssh/``, ``.git/config``...) or the agent's ``.orwick`` folder; write
   files that run code on their own (``.git/hooks/``, ``.vscode/``,
@@ -94,6 +97,7 @@ def build_profile(
     home: Path | None = None,
     readable_exceptions: list[Path] = (),
     readable_dirs: list[Path] = (),
+    writable_dirs: list[Path] = (),
 ) -> str:
     """The Seatbelt profile (SBPL text) for one command.
 
@@ -102,6 +106,8 @@ def build_profile(
     readable_dirs: folders outside the workspace that may be read and run from,
     never written (the folders of the skills that are on, so their scripts run).
     Secret files inside them stay unreadable.
+    writable_dirs: folders outside the workspace the command may read and write
+    (this workspace's Go build cache).
     """
     # Imported here: files.py is a tool module; keep this module importable on its own.
     from agent_core.tools import files
@@ -129,7 +135,7 @@ def build_profile(
         "(deny file-read* " + " ".join(_subpath(Path(p)) for p in (*PRIVATE_ROOTS, home)) + ")",
         "; Folders above the workspace: only their names, not their content.",
         "(allow file-read-metadata " + " ".join(
-            _literal(p) for p in _ancestors(ws, tmp, *(d.resolve() for d in readable_dirs))) + ")",
+            _literal(p) for p in _ancestors(ws, tmp, *(d.resolve() for d in (*readable_dirs, *writable_dirs)))) + ")",
         "; The workspace, the command's own temp folder, and toolchains.",
         f"(allow file-read* {_subpath(ws)} {_subpath(tmp)})",
     ]
@@ -144,6 +150,9 @@ def build_profile(
         "",
         "; WRITE: only the workspace and the temp folder.",
         f"(allow file-write* {_subpath(ws)} {_subpath(tmp)})",
+        *([";   and this workspace's build cache.",
+           "(allow file-read* file-write* " + " ".join(_subpath(d.resolve()) for d in writable_dirs) + ")"]
+          if writable_dirs else []),
         '(allow file-write-data (literal "/dev/null") (literal "/dev/stdout") (literal "/dev/stderr")',
         '  (regex #"^/dev/fd/[0-9]+$"))',
         "",

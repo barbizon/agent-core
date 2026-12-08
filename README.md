@@ -27,6 +27,8 @@ or runs anything**.
 - **Changes files only with your OK:** before every change, it shows you exactly which lines change and waits for `y`.
 - **Runs commands safely:** tests, `git status` and the like run only after your OK,
   inside a macOS sandbox: no internet, writes only in the project, no access to your home folder.
+  Go works there: commands read your module cache (`~/go/pkg/mod`) and keep a build cache per
+  project in `~/Library/Caches/orwick/go-build/`, so `go build` and `go test` are fast after the first run.
 - **Stays in its folder:** it can only reach the folder you start it in.
 - **Never sees your secrets:** `.env` files, keys, `.ssh/`, `.git/config` and Orwick's own `.orwick` folder are invisible to it.
 
@@ -215,7 +217,7 @@ Preview:
     $ pytest -q
   Folder:   .
   Timeout:  60s
-  Sandbox:  writes only inside the workspace · no network
+  Sandbox:  writes only inside the workspace (and its Go build cache) · no network
             can't read your home folder, secret files or .orwick
             can't change .git/hooks, .vscode, .github/workflows, .envrc
 Approve this action? [y/N]:

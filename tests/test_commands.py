@@ -304,3 +304,51 @@ def test_the_folders_of_switched_on_skills_are_readable_and_runnable_but_not_wri
     on = run(command)["output"]
     assert "checked" in on and "Rule 1." in on                           # its folder and the shared one
     assert "secret" not in on and not (root / "go-impl" / "new.txt").exists()
+
+
+# --- Go: the real module cache and a build cache that stays ---------------------------
+
+def test_go_gets_the_real_module_cache_and_this_workspaces_build_cache(tmp_path, monkeypatch):
+    modules = tmp_path / "home" / "go" / "pkg" / "mod"
+    modules.mkdir(parents=True)
+    monkeypatch.setattr(commands, "GO_MODULE_CACHE", modules)
+    monkeypatch.setattr(commands, "GO_CACHES_DIR", tmp_path / "caches")
+    monkeypatch.setattr(commands.shutil, "which", lambda name: "/usr/local/bin/go")
+    one, other = commands._go_cache(tmp_path / "one"), commands._go_cache(tmp_path / "other")
+    assert one.is_dir() and one != other and one == commands._go_cache(tmp_path / "one")   # one per workspace, kept
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    env = commands._environment(temp, one)
+    assert env["GOCACHE"] == str(one) and env["GOMODCACHE"] == str(modules) and env["GOPROXY"] == "off"
+    assert env["HOME"] == str(temp / "home")
+
+
+def test_without_go_nothing_is_kept(tmp_path, monkeypatch):
+    monkeypatch.setattr(commands, "GO_MODULE_CACHE", tmp_path / "none")
+    monkeypatch.setattr(commands, "GO_CACHES_DIR", tmp_path / "caches")
+    monkeypatch.setattr(commands.shutil, "which", lambda name: None)
+    assert commands._go_cache(tmp_path / "one") is None and not (tmp_path / "caches").exists()
+    temp = tmp_path / "tmp"
+    temp.mkdir()
+    env = commands._environment(temp)
+    assert env["GOCACHE"] == str(temp / "go-cache") and "GOMODCACHE" not in env and "GOPROXY" not in env
+
+
+def test_the_profile_lets_a_command_write_its_build_cache(tmp_path):
+    ws, tmp, cache = tmp_path / "ws", tmp_path / "tmp", tmp_path / "home" / "caches" / "abc"
+    ws.mkdir(), tmp.mkdir(), cache.mkdir(parents=True)
+    profile = sandbox.build_profile(ws, tmp, [], home=tmp_path / "home", writable_dirs=[cache])
+    rule = f'(allow file-read* file-write* (subpath "{cache.resolve()}"))'
+    assert rule in profile and profile.count("(") == profile.count(")")
+    assert "build cache" not in sandbox.build_profile(ws, tmp, [], home=tmp_path / "home")
+
+
+@needs_sandbox
+def test_a_command_can_write_its_build_cache_and_nothing_else_outside(ws, tmp_path, monkeypatch):
+    monkeypatch.setattr(commands, "GO_CACHES_DIR", tmp_path / "caches")
+    monkeypatch.setattr(commands.shutil, "which", lambda name: "/usr/local/bin/go")
+    (tmp_path / "elsewhere").mkdir()
+    result = run(f'echo kept > "$GOCACHE/x" && cat "$GOCACHE/x"; echo no > {tmp_path / "elsewhere" / "y"}')
+    assert "kept" in result["output"] and "not permitted" in result["output"].lower()
+    assert not (tmp_path / "elsewhere" / "y").exists()
+    assert "kept" in run('cat "$GOCACHE/x"')["output"]          # still there for the next command
