@@ -172,6 +172,21 @@ The screens use icons and colors: 🟢 runs freely, 🟡 asks before changing
 files, 🔴 asks before running commands. Colors turn off automatically when
 the output isn't a terminal, or when `NO_COLOR` is set.
 
+## Deployments
+
+Three flags for the Mac app's Deployments screen. Each prints one JSON object and exits (on a problem it
+prints `{"error": "..."}` and exits with 2). They only read: GET requests to Bitbucket and Jenkins, never a
+build or a change. They need `BITBUCKET_EMAIL`, `BITBUCKET_TOKEN`, `JENKINS_URL`, `JENKINS_USER` and
+`JENKINS_TOKEN` in `~/.orwick/.env`.
+
+- `--deploy-repos` lists the Bitbucket repos found in your code root, and whether Jenkins has a
+  `ci_<repo>` job for each.
+- `--deploy-releases REPO` lists the newest `release/*` branches of a repo, newest version first
+  (repeat the flag for more repos).
+- `--deploy-status REPO@BRANCH` shows, for a release branch, the PRs merged into it and how far the
+  Jenkins pipeline has taken its latest commit: running, waiting for production approval, deployed,
+  failed, queued or not started (repeat the flag for more releases).
+
 ## Tools
 
 | Tool | What it does | Asks you first? |

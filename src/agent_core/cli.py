@@ -92,6 +92,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--wanted", metavar="TEXT", help="With --create-analytics: what you want to get")
     parser.add_argument("--analytics-name", metavar="NAME",
                         help="With --create-analytics: the analytics to replace (keeps its name and reports)")
+    parser.add_argument("--deploy-repos", action="store_true",
+                        help="Print the Bitbucket repos in the code root and their Jenkins jobs, as JSON, and exit")
+    parser.add_argument("--deploy-releases", metavar="REPO", action="append", default=[],
+                        help="Print this repo's newest release branches, as JSON, and exit (repeat for more repos)")
+    parser.add_argument("--deploy-status", metavar="REPO@BRANCH", action="append", default=[],
+                        help="Print the PRs merged into this release branch and how far Jenkins has taken it, "
+                             "as JSON, and exit (repeat for more; only reads)")
     parser.add_argument("--list-models", action="store_true",
                         help="Print the models each backend offers, as JSON, and exit")
     parser.add_argument("--env-file", default=DEFAULT_ENV_FILE,
@@ -801,6 +808,28 @@ def related_line(paths: list[str]) -> str:
     return ", ".join(Path(os.path.relpath(p, root)).as_posix() for p in paths)
 
 
+def deploys_command(args: argparse.Namespace) -> int:
+    """--deploy-repos / --deploy-releases / --deploy-status: print one JSON object and exit."""
+    from agent_core import deploys
+    load_dotenv(Path(args.main_config).expanduser().with_name(".env"))
+    try:
+        settings = load_settings(env_file=None, config_file=DEFAULT_CONFIG_FILE, user_config_file=USER_CONFIG_FILE)
+    except ConfigError as exc:
+        print(json.dumps({"error": str(exc)}))
+        return 2
+    if settings.code_root is not None:
+        os.environ[CODE_ROOT_ENV] = str(settings.code_root.resolve())
+    if args.deploy_repos:
+        action = deploys.list_repos
+    elif args.deploy_releases:
+        action = lambda: deploys.list_releases(args.deploy_releases)
+    else:
+        action = lambda: deploys.deploy_status(args.deploy_status)
+    result, code = deploys.run_flag(action)
+    print(json.dumps(result))
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run the interactive chat and return the exit code."""
     args = parse_args(argv)
@@ -824,6 +853,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         print(json.dumps(made))
         return 0
+    if args.deploy_repos or args.deploy_releases or args.deploy_status:
+        return deploys_command(args)
     if args.list_models:
         from agent_core.models_catalog import available
         from agent_core.models_catalog import CLAUDE_ALIASES
