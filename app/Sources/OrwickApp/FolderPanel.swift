@@ -108,8 +108,9 @@ struct FolderPanel: View {
     private var header: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(forMap ? "New Service Map" : "New Session").font(.headline)
+                Text(forMap ? "New Service Map" : store.panelKind == .claude ? "New Claude Session" : "New Session").font(.headline)
                 Text(forMap ? "Pick the service. Orwick finds what it talks to."
+                            : store.panelKind == .claude ? "Pick a folder. Claude Code starts in it."
                             : "Pick a folder. Orwick works only inside it.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -153,7 +154,7 @@ struct FolderPanel: View {
             mapName = ""
             return
         }
-        store.start(in: folder)
+        store.start(in: folder, kind: store.panelKind)
         closeAfterward()
     }
 

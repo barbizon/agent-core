@@ -82,6 +82,8 @@ struct SettingsView: View {
         .padding(16)
     }
 
+    @AppStorage(SessionKind.settingKey) private var newSessionKind = SessionKind.orwick.rawValue
+
     private var form: some View {
         Form {
             Section("🖥 App") {
@@ -90,6 +92,12 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 note("This app's look, terminal included. Applies right away; System follows macOS light and dark mode.")
+                Picker("New sessions run", selection: $newSessionKind) {
+                    Text("Orwick").tag(SessionKind.orwick.rawValue)
+                    Text("Claude Code").tag(SessionKind.claude.rawValue)
+                }
+                .pickerStyle(.segmented)
+                note("What New Session starts. The Session menu can start either one (New Claude Session ⌥⌘N). A Claude Code session runs the `claude` command in the folder.")
             }
 
             Section {

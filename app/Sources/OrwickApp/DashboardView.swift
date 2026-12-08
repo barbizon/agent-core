@@ -68,7 +68,10 @@ struct DashboardView: View {
         }
     }
 
-    private var isEmpty: Bool { data.items.isEmpty && store.sessions.isEmpty && store.maps.isEmpty }
+    /// Nothing to show at all: no sessions, maps or saved deploys.
+    private var isEmpty: Bool {
+        data.items.isEmpty && store.sessions.isEmpty && store.maps.isEmpty && DeployStorage().loadWatches().isEmpty
+    }
 
     var body: some View {
         Group {
@@ -96,6 +99,7 @@ struct DashboardView: View {
             VStack(alignment: .leading, spacing: 22) {
                 header
                 tiles
+                HomeDeploysSection()
                 if !store.sessions.isEmpty {
                     section("Open now", count: store.sessions.count) {
                         ForEach(store.sessions) { OpenSessionRow(session: $0) }
@@ -143,6 +147,13 @@ struct DashboardView: View {
             }
             .controlSize(.large)
             .help("The issues reviewers raise again and again in pull requests")
+            Button {
+                store.showDeploys()
+            } label: {
+                Label("Deployments", systemImage: "shippingbox")
+            }
+            .controlSize(.large)
+            .help("Where each release stands in Jenkins, and the pull requests in it")
             Button {
                 store.chooseFolderForMap()
             } label: {
@@ -339,6 +350,7 @@ private struct OpenSessionRow: View {
 
     private var state: (text: String, color: Color) {
         if !session.running { return ("Ended", .secondary) }
+        if session.kind == .claude { return ("Running", .green) }
         if session.status?.isWaiting == false { return ("Working: \(session.status?.activity ?? "answering")", .orange) }
         return ("Waiting for you", .green)
     }
@@ -350,6 +362,7 @@ private struct OpenSessionRow: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(session.name).fontWeight(.medium).lineLimit(1)
+                        if session.kind == .claude { ClaudeTag() }
                         if let feature = session.status?.feature { Badge(text: feature, color: .indigo) }
                     }
                     Text("\(session.shortPath) · \(state.text)")

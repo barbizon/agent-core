@@ -32,7 +32,7 @@ final class RecentSessionTests: XCTestCase {
                         "use_skill", "read_session_doc", "write_session_doc", "write_session_docs", "run_subagent",
                         "read_service_map", "write_service_map", "read_pull_request",
                         "collect_review_comments", "read_review_comments", "save_review_patterns",
-                        "save_analytics_report"])
+                        "save_analytics_report", "security_scan"])
         // A folder's tool.json with a built-in name doesn't replace the built-in one.
         let merged = ToolInfo.catalog(in: [try project()], fromOrwick: tools)
         XCTAssertEqual(merged.first { $0.name == "read_file" }?.origin, "built-in")

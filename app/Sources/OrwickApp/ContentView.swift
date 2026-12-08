@@ -9,7 +9,9 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 360)
         } detail: {
             ZStack(alignment: .leading) {
-                if store.showingAnalytics {
+                if store.showingDeploys {
+                    DeploysView()
+                } else if store.showingAnalytics {
                     AnalyticsView()
                 } else if let name = store.openMap, let map = store.maps.first(where: { $0.name == name }) {
                     ServiceMapView(map: map)
@@ -54,7 +56,7 @@ private struct Sidebar: View {
                     }
                         .tag(session.id)
                         .contextMenu {
-                            Button("Restart Orwick") { store.restart(session) }
+                            Button(session.kind == .claude ? "Restart" : "Restart Orwick") { store.restart(session) }
                             if session.hasSavedConversation {
                                 Button("Close and Delete Session…", role: .destructive) {
                                     store.delete(folder: session.folder, id: session.sessionID, title: session.name,
@@ -176,6 +178,14 @@ private struct Sidebar: View {
                 }
                 .help("Analytics: the issues reviewers raise again and again in pull requests")
             }
+            ToolbarItem {
+                Button {
+                    store.showDeploys()
+                } label: {
+                    Label("Deployments", systemImage: store.showingDeploys ? "shippingbox.fill" : "shippingbox")
+                }
+                .help("Deployments: where each release stands in Jenkins, and the pull requests in it")
+            }
             ToolbarItem { Spacer() }
             ToolbarItem {
                 Button {
@@ -261,12 +271,14 @@ private struct SessionRow: View {
             Circle()
                 .fill(session.running ? Color.green : Color.secondary.opacity(0.5))
                 .frame(width: 8, height: 8)
-                .help(session.running ? "Orwick is running" : "Orwick has ended")
+                .help(session.kind == .claude ? (session.running ? "Claude is running" : "Claude has ended")
+                                                  : (session.running ? "Orwick is running" : "Orwick has ended"))
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(session.name)
                         .fontWeight(.medium)
                         .lineLimit(1)
+                    if session.kind == .claude { ClaudeTag() }
                     if let level = session.status?.conversation, level.isWarning, session.running {
                         Text("\(level.percent)%")
                             .font(.caption2.monospacedDigit().weight(.semibold))
@@ -289,6 +301,19 @@ private struct SessionRow: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// Marks a session that runs Claude Code instead of Orwick.
+struct ClaudeTag: View {
+    var body: some View {
+        Label("Claude", systemImage: "sparkle")
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.orange)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 1)
+            .background(Color.orange.opacity(0.12), in: Capsule())
+            .help("This session runs Claude Code")
     }
 }
 
@@ -320,14 +345,15 @@ private struct SessionDetail: View {
             VStack(spacing: 0) {
                 terminalColumn
                     .frame(maxHeight: .infinity)
-                if store.docsOpen.contains(session.id) {
+                if session.kind == .orwick, store.docsOpen.contains(session.id) {
                     SplitHandle(height: $docsHeight, total: geometry.size.height)
                     DocsPane(title: session.name, folder: session.sessionFolder) { store.toggleDocs(session) }
                         .frame(height: min(max(docsHeight, 140), max(geometry.size.height - 200, 140)))
                 }
             }
         }
-            .inspector(isPresented: $store.showingInfo) {
+            .inspector(isPresented: Binding(get: { store.showingInfo && session.kind == .orwick },
+                                           set: { store.showingInfo = $0 })) {
                 InfoPanel(session: session)
                     .inspectorColumnWidth(min: 280, ideal: 330, max: 460)
             }
@@ -338,14 +364,15 @@ private struct SessionDetail: View {
 
     private var terminalColumn: some View {
         VStack(spacing: 0) {
-            if let actions = session.status?.actions?.filter({ session.skillOverrides[$0.skill] ?? $0.on ?? true }),
+            if session.kind == .orwick,
+               let actions = session.status?.actions?.filter({ session.skillOverrides[$0.skill] ?? $0.on ?? true }),
                !actions.isEmpty, session.running {
                 // A skill ticked or unticked in the Info panel shows or hides its buttons at once.
                 ActionBar(actions: actions, groups: session.status?.actionGroups ?? [],
                           enabled: session.status?.isWaiting ?? false,
                           activity: session.status?.activity) { session.run($0.command) }
             }
-            if let level = session.fillWarning {
+            if session.kind == .orwick, let level = session.fillWarning {
                 FillBanner(level: level) { session.bannerDismissedAt = level.percent }
             }
             ZStack {
@@ -356,7 +383,7 @@ private struct SessionDetail: View {
                     .padding(.bottom, 8)   // the last line keeps a little room above the divider
                     .opacity(session.screen == .console ? 1 : 0)
                     .allowsHitTesting(session.screen == .console)
-                if session.screen != .console {
+                if session.kind == .orwick, session.screen != .console {
                     ActivityView(session: session)
                 }
             }
@@ -367,7 +394,7 @@ private struct SessionDetail: View {
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         ToolbarItem {
-            ModelMenu(session: session)
+            if session.kind == .orwick { ModelMenu(session: session) }
         }
         ToolbarItemGroup {
             Button {
@@ -385,19 +412,21 @@ private struct SessionDetail: View {
             .help("Scroll to the very bottom")
         }
         ToolbarItemGroup {
-            Button {
-                store.toggleDocs(session)
-            } label: {
-                Label("Docs", systemImage: store.docsOpen.contains(session.id) ? "doc.text.fill" : "doc.text")
-            }
-            .help("Show this session's docs below the terminal")
+            if session.kind == .orwick {
+                Button {
+                    store.toggleDocs(session)
+                } label: {
+                    Label("Docs", systemImage: store.docsOpen.contains(session.id) ? "doc.text.fill" : "doc.text")
+                }
+                .help("Show this session's docs below the terminal")
 
-            Button {
-                store.showingInfo.toggle()
-            } label: {
-                Label("Info", systemImage: "info.circle")
+                Button {
+                    store.showingInfo.toggle()
+                } label: {
+                    Label("Info", systemImage: "info.circle")
+                }
+                .help("Tools, skills and tokens for this session (⌘I)")
             }
-            .help("Tools, skills and tokens for this session (⌘I)")
 
             Button {
                 store.showSettings()
@@ -411,7 +440,8 @@ private struct SessionDetail: View {
             } label: {
                 Label("Restart", systemImage: "arrow.clockwise")
             }
-            .help("Restart Orwick in this folder (⌘R); it continues the same conversation.")
+            .help(session.kind == .claude ? "Restart Claude in this folder (⌘R); it continues the same conversation."
+                  : "Restart Orwick in this folder (⌘R); it continues the same conversation.")
 
             Button {
                 store.close(session)

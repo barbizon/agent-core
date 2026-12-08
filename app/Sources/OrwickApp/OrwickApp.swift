@@ -19,17 +19,23 @@ struct OrwickApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Session…") { store.chooseFolderAndStart() }
                     .keyboardShortcut("n")
+                Button("New Claude Session…") { store.chooseFolderAndStart(kind: .claude) }
+                    .keyboardShortcut("n", modifiers: [.command, .option])
+                Button("New Orwick Session…") { store.chooseFolderAndStart(kind: .orwick) }
             }
             CommandMenu("Session") {
                 Button("Home") { store.goHome() }
                     .keyboardShortcut("h", modifiers: [.command, .shift])
                     .disabled(store.isHome)
+                Button("Deployments") { store.showDeploys() }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                    .disabled(store.showingDeploys)
                 Divider()
                 Button(store.showingInfo ? "Hide Info" : "Show Info") { store.showingInfo.toggle() }
                     .keyboardShortcut("i")
-                    .disabled(store.selected == nil)
+                    .disabled(store.selected == nil || store.selected?.kind == .claude)
                 Divider()
-                Button("Restart Orwick") { store.selected.map(store.restart) }
+                Button(store.selected?.kind == .claude ? "Restart" : "Restart Orwick") { store.selected.map(store.restart) }
                     .keyboardShortcut("r")
                     .disabled(store.selected == nil)
                 Button("Close Session") { store.selected.map(store.close) }

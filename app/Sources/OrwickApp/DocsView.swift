@@ -105,11 +105,11 @@ enum SessionDocs {
 
     static func hasDocs(_ sessionFolder: URL) -> Bool { !list(in: sessionFolder).isEmpty }
 
-    /// The known tabs, in order: feature-docs' five, then code-check's two.
+    /// The known tabs, in order: feature-docs' five, code-check's two, then security-check's.
     static let tabs: [(name: String, label: String)] = [
         ("product-requirement", "Product Requirement"), ("flows", "Flows"), ("technical-design", "Technical Design"),
         ("todo", "To Do"), ("code-review", "Code Review"),
-        ("review-findings", "Review Findings"), ("grade", "Grade"),
+        ("review-findings", "Review Findings"), ("grade", "Grade"), ("security-check", "Security Check"),
     ]
 
     /// The known tabs first (in their order), then any other docs by name.

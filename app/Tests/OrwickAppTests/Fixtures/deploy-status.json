@@ -1,0 +1,17 @@
+{"checked_at": "2026-12-07T14:05:00Z",
+ "items": [{
+   "repo": "go_bonus_management", "branch": "release/6.00.09",
+   "job": "ci_go_bonus_management", "job_url": "https://jenkinsci.secure145.com/job/ci_go_bonus_management/",
+   "head": {"hash": "90118b7d4be9aaaaaaaaaaaaaaaaaaaaaaaaaaaa", "date": "2026-12-07T10:00:00+00:00", "message": "first line"},
+   "state": "running",
+   "state_text": "Running: Run component Tests",
+   "run": {"number": 371, "url": "https://jenkinsci.secure145.com/job/ci_go_bonus_management/371/",
+           "commit": "1234567890abcdef", "is_head": false, "status": "IN_PROGRESS",
+           "started_at": "2026-12-07T10:05:00Z", "started_by": "Ilia",
+           "stages": [{"name": "Build", "status": "SUCCESS", "started_at": "2026-12-07T10:05:00Z", "duration_s": 314},
+                      {"name": "Run component Tests", "status": "IN_PROGRESS", "started_at": null, "duration_s": null}]},
+   "prs": [{"id": 625, "title": "Fix limits", "author": "Sapojnikov Ilia", "mine": true,
+            "merged_at": "2026-12-07T09:00:00.123456+00:00", "merge_commit": "12345678abcd", "url": "https://bitbucket.org/x/y/pull-requests/625", "in_run": true}],
+   "error": null},
+  {"repo": "go_x", "branch": "release/1.0", "job": null, "job_url": null, "head": null,
+   "state": "no_job", "state_text": "No Jenkins job ci_go_x", "run": null, "prs": [], "error": "branch not found"}]}

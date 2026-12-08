@@ -2,11 +2,24 @@ import AppKit
 import SwiftTerm
 import SwiftUI
 
+/// What a session runs: the `orwick` agent, or the real Claude Code CLI (`claude`).
+enum SessionKind: String {
+    case orwick, claude
+
+    static let settingKey = "newSessionKind"
+
+    /// The kind New Session starts (Settings → General); Orwick unless chosen otherwise.
+    static var setting: SessionKind {
+        SessionKind(rawValue: UserDefaults.standard.string(forKey: settingKey) ?? "") ?? .orwick
+    }
+}
+
 /// One conversation: a terminal running the `orwick` command in a chosen folder.
 /// The app never talks to Orwick directly; it only hosts the CLI, like iTerm would.
 final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTerminalViewDelegate {
     let id = UUID()
     let folder: URL
+    let kind: SessionKind
     let started = Date()
     let terminal: LocalProcessTerminalView
     @Published private(set) var running = false
@@ -105,7 +118,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
 
     /// True when Orwick has saved a conversation for this session (something was said).
     var hasSavedConversation: Bool {
-        FileManager.default.fileExists(atPath: sessionFolder.appendingPathComponent("conversation.json").path)
+        kind == .orwick && FileManager.default.fileExists(atPath: sessionFolder.appendingPathComponent("conversation.json").path)
     }
 
     var sessionFolder: URL { folder.appendingPathComponent(".orwick/sessions/\(sessionID)", isDirectory: true) }
@@ -124,16 +137,23 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
 
     /// Names (or with "" un-names) the session; Orwick and the sidebar pick it up.
     func rename(_ text: String) throws {
+        guard kind == .orwick else { return }
         customName = try SessionName.write(text, to: sessionFolder)
     }
     var shortPath: String { (folder.path as NSString).abbreviatingWithTildeInPath }
 
     /// `resume`: continue that saved session (`orwick --resume <id>`) instead of starting a new one.
-    init(folder: URL, resume: String? = nil, related: [URL] = [], firstCommand: String? = nil) {
+    init(folder: URL, kind: SessionKind = SessionKind.setting, resume: String? = nil, related: [URL] = [],
+         firstCommand: String? = nil) {
         self.folder = folder
-        if let resume, Session.isSessionID(resume) { pendingResume = resume }
-        relatedFolders = related
-        self.firstCommand = firstCommand
+        self.kind = kind
+        if kind == .claude {
+            sessionID = UUID().uuidString.lowercased()   // Claude needs a UUID; kept so a restart continues it
+        } else {
+            if let resume, Session.isSessionID(resume) { pendingResume = resume }
+            relatedFolders = related
+            self.firstCommand = firstCommand
+        }
         terminal = LocalProcessTerminalView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         super.init()
         terminal.processDelegate = self
@@ -152,13 +172,15 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
         // (~/.zprofile and ~/.zshrc: PATH, and variables such as tokens that MCP servers
         // use); `exec` then replaces the shell with Orwick.
         let command: String
-        if let resume = pendingResume {
+        if kind == .claude {
+            command = Session.commandLine(kind: .claude, id: sessionID,
+                                          resume: Session.claudeTranscriptExists(sessionID), related: [])
+        } else if let resume = pendingResume {
             sessionID = resume
-            command = "exec orwick --resume \(Session.shellQuoted(resume))"
+            command = Session.commandLine(kind: .orwick, id: resume, resume: true, related: [])
         } else {
             sessionID = Session.newID()
-            command = "exec orwick --session-id \(Session.shellQuoted(sessionID))"
-                + relatedFolders.map { " --related " + Session.shellQuoted($0.path) }.joined()
+            command = Session.commandLine(kind: .orwick, id: sessionID, resume: false, related: relatedFolders)
         }
         relatedFolders = []   // kept in the session from now on (related.json)
         pendingResume = nil
@@ -169,6 +191,22 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
                               args: ["-l", "-i", "-c", command],
                               environment: Session.environment(),
                               currentDirectory: folder.path)
+    }
+
+    /// The shell command that starts a session. Claude: `--resume` when its conversation exists,
+    /// else `--session-id` (a new run with that id). Orwick: `--related` only on a new run.
+    static func commandLine(kind: SessionKind, id: String, resume: Bool, related: [URL]) -> String {
+        let program = kind == .claude ? "claude" : "orwick"
+        if resume { return "exec \(program) --resume \(shellQuoted(id))" }
+        return "exec \(program) --session-id \(shellQuoted(id))"
+            + (kind == .orwick ? related.map { " --related " + shellQuoted($0.path) }.joined() : "")
+    }
+
+    /// True when Claude has saved that conversation: `<id>.jsonl` in any folder under `projects`.
+    static func claudeTranscriptExists(_ id: String, projects: URL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent(".claude/projects", isDirectory: true)) -> Bool {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil)) ?? []
+        return folders.contains { FileManager.default.fileExists(atPath: $0.appendingPathComponent("\(id).jsonl").path) }
     }
 
     func apply(_ newTheme: TerminalTheme) {
@@ -185,7 +223,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
         running = false
         endProcess { [weak self] in
             guard let self else { return }
-            if self.hasSavedConversation { self.pendingResume = self.sessionID }
+            if self.hasSavedConversation { self.pendingResume = self.sessionID }  // Claude: start() checks its transcript
             if wasRunning { self.terminal.feed(text: "\r\n") }
             self.terminal.getTerminal().resetToInitialState()
             self.start()
@@ -234,6 +272,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
     /// Re-reads the status file if Orwick changed it. After /clear, Orwick's last
     /// update of the old session names the new one, and the app follows it.
     func refreshStatus() {
+        guard kind == .orwick else { return }   // Claude keeps nothing under .orwick
         defer {   // also named from Orwick's /name, or after /clear moved to a new session
             let fresh = SessionName.read(sessionFolder)
             if fresh != customName { customName = fresh }
@@ -273,7 +312,7 @@ final class Session: NSObject, ObservableObject, Identifiable, LocalProcessTermi
             self.exitCode = exitCode
             let code = exitCode.map { " (exit code \($0))" } ?? ""
             AppLog.log("Session \(self.sessionID) in \(self.folder.path) ended\(code)")
-            self.terminal.feed(text: "\r\n\u{1b}[2m── Orwick ended\(code). Press ⌘R to start it again. ──\u{1b}[0m\r\n")
+            self.terminal.feed(text: "\r\n\u{1b}[2m── \(self.kind == .claude ? "Claude" : "Orwick") ended\(code). Press ⌘R to start it again. ──\u{1b}[0m\r\n")
         }
     }
 
@@ -314,10 +353,12 @@ final class SessionStore: ObservableObject {
 
     @Published private(set) var sessions: [Session] = []
     @Published var selection: Session.ID? {
-        didSet { if selection != nil { openMap = nil; showingAnalytics = false } }
+        didSet { if selection != nil { openMap = nil; showingAnalytics = false; showingDeploys = false } }
     }
     /// The Analytics screen (common review issues) is shown in the detail area.
     @Published var showingAnalytics = false
+    /// The Deploys screen (release status in Jenkins) is shown in the detail area.
+    @Published var showingDeploys = false
     /// What the last run left behind when it didn't quit normally; shown once at launch.
     @Published var crashReport: CrashReport?
     /// The service map shown in the detail area instead of a session.
@@ -411,18 +452,31 @@ final class SessionStore: ObservableObject {
     var selected: Session? { sessions.first { $0.id == selection } }
 
     /// Home is the dashboard: shown when the app opens, and whenever no session or map is.
-    var isHome: Bool { selected == nil && openMap == nil && !showingAnalytics }
+    var isHome: Bool { selected == nil && openMap == nil && !showingAnalytics && !showingDeploys }
 
     func goHome() {
         selection = nil
         openMap = nil
         showingAnalytics = false
+        showingDeploys = false
     }
 
     func showAnalytics() {
         selection = nil
         openMap = nil
+        showingDeploys = false
         showingAnalytics = true
+    }
+
+    /// A saved watch the Deploys screen opens when it shows (a click on Home); nil: none.
+    @Published var deployWatchToOpen: String?
+
+    func showDeploys(watch: String? = nil) {
+        deployWatchToOpen = watch
+        selection = nil
+        openMap = nil
+        showingAnalytics = false
+        showingDeploys = true
     }
 
     /// Runs an analytics (`/do <skill> <action>`): in an open session that waits and knows
@@ -443,7 +497,7 @@ final class SessionStore: ObservableObject {
             chooseFolderAndStart()
             return
         }
-        let session = Session(folder: folder, firstCommand: command)
+        let session = Session(folder: folder, kind: .orwick, firstCommand: command)
         sessions.append(session)
         selection = session.id
     }
@@ -453,11 +507,15 @@ final class SessionStore: ObservableObject {
         recentFolders.filter { FileManager.default.fileExists(atPath: $0) }
     }
 
+    /// The kind the New Session panel (and its Finder dialog) will start.
+    var panelKind = SessionKind.orwick
+
     /// The New Session panel (FolderPanel) is out.
     @Published var showingFolderPanel = false
 
     /// New Session: slides the folder panel out next to the sidebar (or back in).
-    func chooseFolderAndStart() {
+    func chooseFolderAndStart(kind: SessionKind? = nil) {
+        panelKind = kind ?? SessionKind.setting
         folderPanelMode = .session
         withAnimation(.easeOut(duration: 0.18)) { showingFolderPanel.toggle() }
     }
@@ -465,7 +523,7 @@ final class SessionStore: ObservableObject {
     /// The macOS folder dialog, for what the panel can't do (a new folder, another disk).
     func chooseFolderInFinder() {
         let panel = NSOpenPanel()
-        panel.title = "Choose a folder for Orwick"
+        panel.title = panelKind == .claude ? "Choose a folder for Claude" : "Choose a folder for Orwick"
         panel.message = "Orwick works only inside this folder. Every change still needs your approval."
         panel.prompt = "Start Orwick Here"
         panel.canChooseDirectories = true
@@ -473,7 +531,7 @@ final class SessionStore: ObservableObject {
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
-            start(in: url)
+            start(in: url, kind: panelKind)
         }
     }
 
@@ -485,6 +543,7 @@ final class SessionStore: ObservableObject {
     func showMap(_ name: String) {
         selection = nil
         showingAnalytics = false
+        showingDeploys = false
         openMap = name
     }
 
@@ -579,27 +638,29 @@ final class SessionStore: ObservableObject {
         let name = ServiceMap.slug(name)
         let command = ("/map \(focus)" + (name.isEmpty ? "" : " --name \(name)") + (rebuild ? " --rebuild" : ""))
             .replacingOccurrences(of: "  ", with: " ")
-        if let existing = sessions.first(where: { $0.folder.path == folder.path }) {
+        if let existing = sessions.first(where: { $0.folder.path == folder.path && $0.kind == .orwick }) {
             let with = related.map { Session.shellQuoted($0.path).replacingOccurrences(of: "'", with: "") }
             existing.run(command + (with.isEmpty ? "" : " --with " + with.joined(separator: " ")))
             selection = existing.id
         } else {
-            let session = Session(folder: folder, related: related, firstCommand: command)
+            let session = Session(folder: folder, kind: .orwick, related: related, firstCommand: command)
             sessions.append(session)
             selection = session.id
         }
         remember(folder.path)
     }
 
-    /// Switches to the session already open in this folder, or starts a new one.
-    func start(in folder: URL) {
+    /// Switches to the session of this kind already open in this folder, or starts a new one.
+    /// `kind` nil: what Settings → General says.
+    func start(in folder: URL, kind: SessionKind? = nil) {
         let folder = folder.standardizedFileURL
-        if let existing = sessions.first(where: { $0.folder.path == folder.path }) {
+        let kind = kind ?? SessionKind.setting
+        if let existing = sessions.first(where: { $0.folder.path == folder.path && $0.kind == kind }) {
             selection = existing.id
             remember(folder.path)
             return
         }
-        let session = Session(folder: folder)
+        let session = Session(folder: folder, kind: kind)
         sessions.append(session)
         selection = session.id
         remember(folder.path)
@@ -643,7 +704,7 @@ final class SessionStore: ObservableObject {
             if !open.running { open.restart() }
             return
         }
-        let session = Session(folder: recent.folder, resume: recent.id)
+        let session = Session(folder: recent.folder, kind: .orwick, resume: recent.id)
         sessions.append(session)
         selection = session.id
         remember(recent.folder.path)

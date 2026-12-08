@@ -24,9 +24,29 @@ The app doesn't talk to Orwick directly. Each session is a terminal running the 
   **Common review issues** is Orwick's own: the issues reviewers raise again and again in pull
   requests, the most widespread first; set each to **On** (Review code and Code Scoring look for it),
   **Muted**, or leave it **Suggested**, and press **Learn from PRs** to read the new review comments.
+- **Deployments on Home:** each saved deployment, with its QA/Prod mark and the state of its releases, checked again every time
+  Home is shown (and with its Refresh button); click a deployment to open it on the Deployments screen.
+- **Deployments** (the box button next to Analytics) shows where releases stand. Tick repos (from your
+  code root, with the filter), tick their `release/*` branches (the newest is ticked for you), then
+  **Target release** (optional, e.g. `6.00.09`) ticks that release in every ticked repo and marks a
+  repo that has no such branch yet (⚠ in the list; the scan says "No release/… branch yet"); a deployment
+  keeps its target, and on a shown deployment you can type a new one and press Enter: every repo moves to
+  that release and it's scanned (running, not started, or no such branch yet). **Scan**: for each repo and release, a card with the Jenkins state (running, waiting for approval,
+  deployed, failed ...), the pipeline stages, and the pull requests merged into the release, marked
+  as in the run or not yet. Opening the screen checks every saved deployment once; clicking a deployment
+  then shows its last answer without checking again. **↻ Refresh** checks the shown releases again. **Check every [N] min** scans again by itself
+  every N minutes (only while the screen is open) and switches itself off once every release is
+  deployed, failed or stopped.
+  **Save deployment…** keeps a selection under a name, in `~/.orwick/deploys/`. Deployments are listed on
+  the left: click one to see its repos and releases and scan them (nothing is ticked); **Edit** ticks
+  its repos and releases to change, **Save** keeps the change; ✎ next to its name (or right-click → Rename…) renames it; right-click to delete. Ticking a repo
+  while a deployment is shown (not in Edit) starts a new selection. **— / QA / Prod** marks where the
+  deployment is (your mark, shown as a badge here and on Home; Jenkins doesn't set it). Read-only: it never approves or starts anything
+  in Jenkins; "Open in Jenkins" is a link.
 - **Top / Bottom** (⤒ ⤓ in the toolbar, between the model menu and Docs) scroll the console, or the
   messages, steps and calls screen, to its very top or bottom.
 - **Sessions** in the sidebar each run their own Orwick. Switching between them doesn't stop anything.
+- **Claude mode:** a session can run the real Claude Code CLI (`claude`) in the folder instead of Orwick, so the app replaces your terminal for Claude with all of Claude's own features. Start one with **New Claude Session…** (⌥⌘N) in the File menu, or set Settings → General → **New sessions run** to Claude Code so New Session (⌘N), the New Session buttons and Recent folders start Claude (a folder's Claude and Orwick sessions are separate). Its row in the sidebar and in Home's Open now carries a **Claude** tag; ⌘R restarts it with `claude --resume`. Home, Deployments, Analytics, Service maps and Settings work as before; docs tabs, action buttons, the Info panel, the activity screens and the model menu are Orwick-only and hidden for a Claude session, and it writes nothing under `.orwick`. A closed Claude session isn't listed in Recent sessions: use `claude --resume` or start a new one.
 - **Recent folders** switch to that folder's session, or start one if it has none (right-click to remove one from the list). The same goes for New Session and `--open`: one session per folder.
 - **Settings** (⌘, or the ⚙︎ buttons) edits Orwick's main settings, `~/.orwick/config.json`, used by
   every session: backend, model, agent-loop limits (including the conversation budget for
@@ -130,6 +150,7 @@ and `codex`; `exec` then replaces the shell with Orwick. The terminal is
 | `Sources/OrwickApp/ToolCatalog.swift` | Lists tools from `.orwick/tools/*/tool.json` for the Tools tab |
 | `Sources/OrwickApp/RecentSessions.swift` | Lists saved sessions from `.orwick/sessions/*/meta.json` |
 | `Sources/OrwickApp/DocsView.swift` | Docs pane beside the terminal (tabs, small colored Markdown renderer) |
+| `Sources/OrwickApp/Deploys.swift`, `DeploysView.swift` | The Deployments screen: data, saved deploys, the `orwick --deploy-*` calls |
 | `Sources/OrwickApp/Status.swift` | Reads the session's `status.json` |
 | `Sources/OrwickApp/InfoPanel.swift` | The ⓘ side panel |
 | `Sources/OrwickApp/SettingsView.swift` | The Settings sheet |
